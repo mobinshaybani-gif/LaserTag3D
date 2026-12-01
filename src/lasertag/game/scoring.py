@@ -7,8 +7,8 @@ def award_hit(
     shooter: Player,
     target: Player,
     teams: dict[int, Team],
-    enemy_points: int = 25,
-    friendly_penalty: int = -15,
+    enemy_points: int = 10,
+    friendly_penalty: int = -6,
 ) -> int:
     """Award points for a valid hit and update the shooter's combat stats."""
     if shooter.player_id == target.player_id:
