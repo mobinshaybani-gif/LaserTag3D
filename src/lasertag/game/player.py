@@ -15,6 +15,7 @@ class Player:
     shots_missed: int = 0
     shots_fired: int = 0
     deaths: int = 0
+    score: int = 0
     metadata: dict = field(default_factory=dict)
 
     def is_protected(self, now: float) -> bool:
