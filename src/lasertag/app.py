@@ -6,7 +6,7 @@ from direct.showbase.ShowBase import ShowBase
 from direct.showbase.ShowBaseGlobal import globalClock
 from direct.gui.OnscreenText import OnscreenText
 from panda3d.core import (
- AmbientLight,DirectionalLight,Vec3,Vec4,WindowProperties,
+ AmbientLight,DirectionalLight,PointLight,Vec3,Vec4,WindowProperties,
  CollisionTraverser,CollisionNode,CollisionRay,CollisionHandlerQueue,
  CollisionSphere,BitMask32
 )
@@ -35,6 +35,9 @@ class LaserTagApp(ShowBase):
   self.render.setLight(self.render.attachNewNode(ambient))
   sun=DirectionalLight("sun"); sun.setColor(Vec4(.9,.92,1,1))
   sun_np=self.render.attachNewNode(sun); sun_np.setHpr(-35,-55,0); self.render.setLight(sun_np)
+  for name,pos,color in (("blue-glow",(-20,-21,4),Vec4(.08,.22,1,1)),("red-glow",(20,21,4),Vec4(1,.08,.12,1)),("center-glow",(0,0,5),Vec4(.04,.55,.9,1))):
+   lamp=PointLight(name); lamp.setColor(color); lamp.setAttenuation(Vec3(1,.025,.002))
+   lamp_np=self.render.attachNewNode(lamp); lamp_np.setPos(*pos); self.render.setLight(lamp_np)
 
  def _cube(self,name,pos,scale,color):
   node=self.loader.loadModel("models/misc/rgbCube")
@@ -79,6 +82,7 @@ class LaserTagApp(ShowBase):
    self._cube(label+"-left",(x-4.8,y,1.1),(.4,6,2.2),color)
    self._cube(label+"-right",(x+4.8,y,1.1),(.4,6,2.2),color)
 
+  self.solid_boxes=[(0,0,2.5,2.5),(-7,0,3.5,.65),(7,0,3.5,.65)]
   # Central multi-part bunker with two firing lanes.
   bunker=(.18,.25,.34,1)
   self._cube("center-bunker-core",(0,0,1.6),(5,5,3.2),bunker)
@@ -96,6 +100,7 @@ class LaserTagApp(ShowBase):
   ]
   for i,(x,y,sx,sy) in enumerate(placements):
    self._cube(f"cover-{i}",(x,y,1.35),(sx,sy,2.7),cover)
+   self.solid_boxes.append((x,y,sx/2,sy/2))
 
   # Corner pillars and low illuminated route markers.
   for i,(x,y) in enumerate([(-25,-25),(25,-25),(-25,25),(25,25)]):
@@ -109,6 +114,7 @@ class LaserTagApp(ShowBase):
   self.player_node.setPos(0,-22,0)
   self.camera.reparentTo(self.player_node); self.camera.setPos(0,0,1.65)
   self.pitch=0.0; self.keys={k:False for k in ("w","a","s","d","shift")}
+  self.player_radius=.55
 
  def _match(self):
   self.teams={0:Team(0,"BLUE"),1:Team(1,"RED")}
@@ -214,9 +220,19 @@ class LaserTagApp(ShowBase):
   if self.keys["d"]: move.x+=1
   if self.keys["a"]: move.x-=1
   if move.lengthSquared():
-   move.normalize(); self.player_node.setPos(self.player_node,move*speed*dt)
-  limit=float(self.ac["size"])/2-2; p=self.player_node.getPos()
-  self.player_node.setX(max(-limit,min(limit,p.x))); self.player_node.setY(max(-limit,min(limit,p.y)))
+   move.normalize()
+   p=self.player_node.getPos()
+   step=move*speed*dt
+   limit=float(self.ac["size"])/2-1.2
+   nx=max(-limit,min(limit,p.x+step.x))
+   ny=max(-limit,min(limit,p.y+step.y))
+   if not self._blocked(nx,p.y): self.player_node.setX(nx)
+   if not self._blocked(self.player_node.getX(),ny): self.player_node.setY(ny)
+
+ def _blocked(self,x,y):
+  radius=self.player_radius
+  return any(abs(x-cx)<hx+radius and abs(y-cy)<hy+radius
+             for cx,cy,hx,hy in self.solid_boxes)
 
  def _bots_update(self,dt):
   for data in self.bots:
@@ -238,9 +254,9 @@ class LaserTagApp(ShowBase):
   self.elapsed+=dt
   self.match.update(dt); self._look(); self._move(dt); self._bots_update(dt)
   left=max(0,int(self.match.duration_seconds-self.match.elapsed_seconds)) if self.match.duration_seconds else 0
-  self.score.setText(f"BLUE {self.teams[0].score}     RED {self.teams[1].score}\nHEALTH {self.human.health}/{self.human.max_health}")
+  self.score.setText(f"BLUE {self.teams[0].score}     RED {self.teams[1].score}\nHEALTH {self.human.health}/{self.human.max_health}\nSHOTS {self.human.shots_fired}  HITS {self.human.shots_hit}  ACC {self.human.accuracy:.0f}%")
   if self.match.duration_seconds: self.status.setText(f"TIME {left//60:02d}:{left%60:02d}")
-  if self.human.is_protected(self.elapsed): self.status.setText("PROTECTED")
+  if self.human.is_protected(self.elapsed): self.status.setText(f"PROTECTED {self.human.protected_until-self.elapsed:.1f}s")
   if self.human.eliminated: self.status.setText("ELIMINATED - waiting for match end")
   if self.match.finished:
    winner=self.match.winner(); self.status.setText(f"MATCH OVER - {winner.name if winner else 'DRAW'}")
