@@ -163,6 +163,7 @@ class LaserTagApp(ShowBase):
   self.top=OnscreenText(text="CONTROLS: W/A/S/D Move  |  SHIFT Sprint  |  Mouse Look  |  LEFT CLICK Shoot  |  ESC Release/Capture Mouse  |  Q Quit",
    pos=(0,.94),scale=.032,fg=(.78,.9,1,1),shadow=(0,0,0,.8),mayChange=True)
   self.score=OnscreenText(text="",pos=(-1.28,.82),scale=.05,fg=(1,1,1,1),align=0,mayChange=True)
+  self.leaderboard=OnscreenText(text="",pos=(1.28,.82),scale=.038,fg=(.85,.95,1,1),align=2,mayChange=True)
   self.status=OnscreenText(text="READY",pos=(0,-.92),scale=.05,fg=(1,.82,.3,1),mayChange=True)
   self.crosshair=OnscreenText(text="+",pos=(0,0),scale=.055,fg=(.35,1,1,1),shadow=(0,0,0,.8),mayChange=True)
   self.help=OnscreenText(text="P: PAUSE  |  WASD: MOVE  |  SHIFT: SPRINT  |  MOUSE: LOOK  |  LEFT CLICK: FIRE  |  ESC: MOUSE",pos=(0,-.98),scale=.027,fg=(.65,.78,.9,1),mayChange=True)
@@ -235,6 +236,7 @@ class LaserTagApp(ShowBase):
   if not registered:
    self.human.shots_missed+=1
    # Every unregistered shot (miss, blocked shot, or invalid friendly shot) costs 6 points.
+   self.human.score-=6
    self.teams[self.human.team_id].add_score(-6)
   self.status.setText("LASER FIRED")
 
@@ -353,6 +355,8 @@ class LaserTagApp(ShowBase):
   self.match.update(dt); self._look(); self._move(dt); self._bots_update(dt)
   left=max(0,int(self.match.duration_seconds-self.match.elapsed_seconds)) if self.match.duration_seconds else 0
   self.score.setText(f"BLUE {self.teams[0].score}     RED {self.teams[1].score}\nHEALTH {self.human.health}/{self.human.max_health}\nSHOTS {self.human.shots_fired}  HITS {self.human.shots_hit}  ACC {self.human.accuracy:.0f}%")
+  ranked=sorted(self.match.players.values(),key=lambda player:(player.score,player.shots_hit,-player.deaths),reverse=True)[:5]
+  self.leaderboard.setText("PLAYER RANK\n"+"\n".join(f"{i+1}. {player.name}  {player.score:+d}" for i,player in enumerate(ranked)))
   if self.match.duration_seconds: self.status.setText(f"TIME {left//60:02d}:{left%60:02d}")
   if self.human.is_protected(self.elapsed): self.status.setText(f"PROTECTED {self.human.protected_until-self.elapsed:.1f}s")
   if self.human.eliminated: self.status.setText("ELIMINATED - waiting for match end")
