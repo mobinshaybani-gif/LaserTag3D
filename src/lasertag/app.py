@@ -260,7 +260,7 @@ class LaserTagApp(ShowBase):
   # Poll keyboard state every frame so held keys cannot get stuck or missed.
   if self.mouseWatcherNode.hasMouse():
    for key in ("w","a","s","d"):
-    self.keys[key]=self.mouseWatcherNode.isButtonDown(KeyboardButton.asciiKey(ord(key)))
+    self.keys[key]=self.mouseWatcherNode.isButtonDown(KeyboardButton.asciiKey(key.encode("ascii")))
    self.keys["shift"]=self.mouseWatcherNode.isButtonDown(KeyboardButton.shift())
   dt=min(globalClock.getDt(),.05)
   if self.paused: return task.cont
