@@ -23,5 +23,6 @@ def award_hit(
     else:
         delta = friendly_penalty
         shooter.shots_missed += 1
+    shooter.score += delta
     teams[shooter.team_id].add_score(delta)
     return delta
