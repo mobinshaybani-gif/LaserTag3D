@@ -2,7 +2,7 @@
   "game": {
     "mode": "team",
     "max_players": 20,
-    "match_duration_seconds": 1200,
+    "match_duration_seconds": 60,
     "health": 50,
     "protection_seconds": 3.0,
     "enemy_hit_points": 10,
