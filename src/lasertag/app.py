@@ -43,14 +43,53 @@ class LaserTagApp(ShowBase):
 
  def _arena(self):
   size=float(self.ac["size"]); height=float(self.ac["wall_height"])
-  self._cube("floor",(0,0,-.5),(size,size,1),(.09,.12,.18,1))
-  wall=(.15,.22,.33,1)
-  self._cube("wall-n",(0,size/2,height/2),(size,1,height),wall)
-  self._cube("wall-s",(0,-size/2,height/2),(size,1,height),wall)
-  self._cube("wall-e",(size/2,0,height/2),(1,size,height),wall)
-  self._cube("wall-w",(-size/2,0,height/2),(1,size,height),wall)
-  for x,y in [(-12,-8),(-12,8),(12,-8),(12,8),(0,0),(0,17),(0,-17)]:
-   self._cube("cover",(x,y,1.5),(3.5,3.5,3),(.19,.28,.4,1))
+  half=size/2
+  # Main floor and perimeter walls.
+  self._cube("floor",(0,0,-.5),(size,size,1),(.055,.075,.12,1))
+  wall=(.11,.16,.25,1)
+  self._cube("wall-n",(0,half,height/2),(size,1,height),wall)
+  self._cube("wall-s",(0,-half,height/2),(size,1,height),wall)
+  self._cube("wall-e",(half,0,height/2),(1,size,height),wall)
+  self._cube("wall-w",(-half,0,height/2),(1,size,height),wall)
+
+  # Bright perimeter rails make the arena easier to read at a glance.
+  cyan=(.05,.72,1,1); red=(1,.12,.22,1); blue=(.12,.35,1,1)
+  self._cube("rail-n",(0,half-.65,height-.35),(size-2,.12,.16),cyan)
+  self._cube("rail-s",(0,-half+.65,height-.35),(size-2,.12,.16),cyan)
+  self._cube("rail-e",(half-.65,0,height-.35),(.12,size-2,.16),cyan)
+  self._cube("rail-w",(-half+.65,0,height-.35),(.12,size-2,.16),cyan)
+
+  # Two recognizable team starting zones.
+  for x,y,color,label in [(-20,-21,blue,"blue-base"),(20,21,red,"red-base")]:
+   self._cube(label+"-pad",(x,y,.04),(10,8,.12),color)
+   self._cube(label+"-back",(x,y+(-3 if y<0 else 3),1.6),(10,.45,3.2),(.12,.18,.28,1))
+   self._cube(label+"-left",(x-4.8,y,1.1),(.4,6,2.2),color)
+   self._cube(label+"-right",(x+4.8,y,1.1),(.4,6,2.2),color)
+
+  # Central multi-part bunker with two firing lanes.
+  bunker=(.18,.25,.34,1)
+  self._cube("center-bunker-core",(0,0,1.6),(5,5,3.2),bunker)
+  self._cube("center-bunker-wing-l",(-7,0,1.15),(7,1.1,2.3),bunker)
+  self._cube("center-bunker-wing-r",(7,0,1.15),(7,1.1,2.3),bunker)
+  self._cube("center-bunker-top",(0,0,3.35),(8,1.2,.25),(.08,.58,.82,1))
+
+  # Alternating waist-high cover creates several routes across the map.
+  cover=(.22,.31,.43,1)
+  placements=[
+   (-15,-10,4,2.2),(-7,-12,2.2,4),(7,-12,2.2,4),(15,-10,4,2.2),
+   (-15,10,4,2.2),(-7,12,2.2,4),(7,12,2.2,4),(15,10,4,2.2),
+   (-22,0,2.2,5),(22,0,2.2,5),(-3,-21,5,2),(3,21,5,2),
+   (-10,2,3,1.5),(10,-2,3,1.5)
+  ]
+  for i,(x,y,sx,sy) in enumerate(placements):
+   self._cube(f"cover-{i}",(x,y,1.35),(sx,sy,2.7),cover)
+
+  # Corner pillars and low illuminated route markers.
+  for i,(x,y) in enumerate([(-25,-25),(25,-25),(-25,25),(25,25)]):
+   self._cube(f"pillar-{i}",(x,y,2.2),(1.2,1.2,4.4),(.16,.22,.32,1))
+  for x in (-18,-9,0,9,18):
+   self._cube(f"lane-marker-{x}",(x,-17,.08),(2,.18,.12),(.08,.42,.58,1))
+   self._cube(f"lane-marker-n-{x}",(x,17,.08),(2,.18,.12),(.08,.42,.58,1))
 
  def _player(self):
   self.player_node=self.render.attachNewNode("human")
