@@ -249,33 +249,47 @@ class LaserTagApp(ShowBase):
   self.last_shot=now
   self.muzzle_flash.show(); self.muzzle_flash_until=now+.07
   self.human.shots_fired+=1
-  registered=False
+  scored=False
   self.ray.setFromLens(self.camNode,0,0)
   self.traverser.traverse(self.render)
+  target_data=None
   if self.queue.getNumEntries():
    self.queue.sortEntries()
-   entry=self.queue.getEntry(0)
-   hit_point=entry.getSurfacePoint(self.render)
    origin=self.camera.getPos(self.render)
    direction=self.camera.getQuat(self.render).xform(Vec3(0,1,0))
-   target_distance=(hit_point-origin).length()
-   blocker_distance=self._ray_obstacle_distance(origin,direction,target_distance)
-   if blocker_distance is None or blocker_distance>=target_distance:
+   for index in range(self.queue.getNumEntries()):
+    entry=self.queue.getEntry(index)
     target_id=entry.getIntoNode().getName()
-    target=next((b for b in self.bots if b["player"].player_id==target_id),None)
-    if target:
-     if target["player"].team_id==self.human.team_id and not self.gc["friendly_fire_enabled"]:
-      # Friendly fire disabled: award the configured shooter penalty without damaging the teammate.
-      self.human.score-=int(self.gc["friendly_fire_penalty"])*-1 if False else 6
-      self.teams[self.human.team_id].add_score(-6)
-      registered=True
-     else:
-      registered=self.resolve_hit(self.human,target["player"])
-  if not registered:
+    candidate=next((b for b in self.bots if b["player"].player_id==target_id),None)
+    if candidate is None:
+     continue
+    hit_point=entry.getSurfacePoint(self.render)
+    target_distance=(hit_point-origin).length()
+    blocker_distance=self._ray_obstacle_distance(origin,direction,target_distance)
+    if blocker_distance is not None and blocker_distance<target_distance-.05:
+     continue
+    target_data=candidate
+    break
+  if target_data is not None:
+   target=target_data["player"]
+   if target.team_id==self.human.team_id and not self.gc["friendly_fire_enabled"]:
+    # Friendly fire is disabled: penalize the shooter once, without damaging the teammate.
+    penalty=abs(int(self.gc["friendly_fire_penalty"]))
+    self.human.shots_missed+=1
+    self.human.score-=penalty
+    self.teams[self.human.team_id].add_score(-penalty)
+    scored=True
+   elif target.eliminated or target.is_protected(now):
+    # The opponent was visibly hit but is temporarily invulnerable; do not call it a miss.
+    scored=True
+   else:
+    scored=self.resolve_hit(self.human,target)
+  if not scored:
+   # Only genuine misses and shots stopped by arena cover receive the miss penalty.
    self.human.shots_missed+=1
-   # Every unregistered shot (miss, blocked shot, or invalid friendly shot) costs 6 points.
-   self.human.score-=6
-   self.teams[self.human.team_id].add_score(-6)
+   penalty=abs(int(self.gc["friendly_fire_penalty"]))
+   self.human.score-=penalty
+   self.teams[self.human.team_id].add_score(-penalty)
   self.status.setText("LASER FIRED")
 
  def resolve_hit(self,shooter,target):
