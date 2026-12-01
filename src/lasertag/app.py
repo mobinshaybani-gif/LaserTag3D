@@ -157,7 +157,7 @@ class LaserTagApp(ShowBase):
  def _key(self,key,value): self.keys[key]=value
 
  def capture_mouse(self):
-  props=WindowProperties(); props.setCursorHidden(True); props.setMouseMode(WindowProperties.M_relative)
+  props=WindowProperties(); props.setCursorHidden(True); props.setMouseMode(WindowProperties.M_absolute)
   self.win.requestProperties(props); self.mouse_captured=True
 
  def release_mouse(self):
@@ -216,11 +216,17 @@ class LaserTagApp(ShowBase):
   # Hit protection must never freeze movement; only elimination does.
   if not self.human.can_move(): return
   speed=float(self.pc["move_speed"])*(1.4 if self.keys["shift"] else 1)
+  # Build movement from the player's facing direction so mouse-look
+  # changes both the view and the WASD travel direction.
+  quat=self.player_node.getQuat(self.render)
+  forward=quat.xform(Vec3(0,1,0))
+  right=quat.xform(Vec3(1,0,0))
   move=Vec3(0,0,0)
-  if self.keys["w"]: move.y+=1
-  if self.keys["s"]: move.y-=1
-  if self.keys["d"]: move.x+=1
-  if self.keys["a"]: move.x-=1
+  if self.keys["w"]: move+=forward
+  if self.keys["s"]: move-=forward
+  if self.keys["d"]: move+=right
+  if self.keys["a"]: move-=right
+  move.z=0
   if move.lengthSquared():
    move.normalize()
    p=self.player_node.getPos()
