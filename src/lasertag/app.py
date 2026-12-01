@@ -111,7 +111,8 @@ class LaserTagApp(ShowBase):
 
  def _player(self):
   self.player_node=self.render.attachNewNode("human")
-  # Spawn in a clear lane, away from the southern starting cover.\n  self.player_node.setPos(0,-26,0)
+  # Spawn in a clear lane, away from the southern starting cover.
+  self.player_node.setPos(0,-26,0)
   self.camera.reparentTo(self.player_node); self.camera.setPos(0,0,1.65)
   self.pitch=0.0; self.keys={k:False for k in ("w","a","s","d","shift")}
   self.player_radius=.45
