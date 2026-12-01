@@ -27,6 +27,14 @@ class PlayerRulesTests(unittest.TestCase):
         self.assertFalse(player.can_shoot(10))
         self.assertFalse(player.apply_hit(10))
 
+    def test_can_move_during_protection(self):
+        player = Player("p", "Player", 0)
+        player.apply_hit(10)
+        self.assertTrue(player.is_protected(11))
+        self.assertTrue(player.can_move())
+        self.assertFalse(player.can_shoot(11))
+        self.assertFalse(player.can_move() is False)
+
     def test_invalid_damage_rejected(self):
         player = Player("p", "Player", 0)
         with self.assertRaises(ValueError):
