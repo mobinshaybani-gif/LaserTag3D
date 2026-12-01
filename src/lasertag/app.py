@@ -26,7 +26,7 @@ class LaserTagApp(ShowBase):
   self.setBackgroundColor(0.025,0.035,0.07,1)
   self._lighting(); self._arena(); self._player(); self._match()
   self._hud(); self._input(); self._raycast()
-  self.elapsed=0.0; self.last_shot=-10.0; self.mouse_captured=True
+  self.elapsed=0.0; self.last_shot=-10.0; self.mouse_captured=True; self.paused=False
   self.capture_mouse()
   self.taskMgr.add(self.update_game,"game-update")
 
@@ -134,11 +134,12 @@ class LaserTagApp(ShowBase):
    pos=(0,.94),scale=.032,fg=(.78,.9,1,1),shadow=(0,0,0,.8),mayChange=True)
   self.score=OnscreenText(text="",pos=(-1.28,.82),scale=.05,fg=(1,1,1,1),align=0,mayChange=True)
   self.status=OnscreenText(text="READY",pos=(0,-.92),scale=.05,fg=(1,.82,.3,1),mayChange=True)
+  self.help=OnscreenText(text="P: PAUSE  |  WASD: MOVE  |  SHIFT: SPRINT  |  MOUSE: LOOK  |  LEFT CLICK: FIRE  |  ESC: MOUSE",pos=(0,-.98),scale=.027,fg=(.65,.78,.9,1),mayChange=True)
 
  def _input(self):
   for key in ("w","a","s","d","shift"):
    self.accept(key,self._key,[key,True]); self.accept(key+"-up",self._key,[key,False])
-  self.accept("mouse1",self.shoot); self.accept("escape",self.toggle_mouse); self.accept("q",self.userExit)
+  self.accept("mouse1",self.shoot); self.accept("escape",self.toggle_mouse); self.accept("q",self.userExit); self.accept("p",self.toggle_pause)
 
  def _raycast(self):
   self.traverser=CollisionTraverser("laser-traverser"); self.queue=CollisionHandlerQueue()
@@ -159,6 +160,15 @@ class LaserTagApp(ShowBase):
  def toggle_mouse(self):
   self.release_mouse() if self.mouse_captured else self.capture_mouse()
 
+ def toggle_pause(self):
+  self.paused=not self.paused
+  if self.paused:
+   self.release_mouse()
+   self.status.setText("PAUSED - press P to resume")
+  else:
+   self.capture_mouse()
+   self.status.setText("READY")
+
  def _look(self):
   if not self.mouse_captured or not self.mouseWatcherNode.hasMouse(): return
   pointer=self.win.getPointer(0); cx=self.win.getXSize()//2; cy=self.win.getYSize()//2
@@ -173,6 +183,8 @@ class LaserTagApp(ShowBase):
   now=self.elapsed
   if not self.human.can_shoot(now) or now-self.last_shot<float(self.pc["fire_cooldown_seconds"]): return
   self.last_shot=now
+  self.human.shots_fired+=1
+  registered=False
   self.ray.setFromLens(self.camNode,0,0)
   self.traverser.traverse(self.render)
   if self.queue.getNumEntries():
@@ -181,18 +193,20 @@ class LaserTagApp(ShowBase):
    target=next((b for b in self.bots if b["player"].player_id==target_id),None)
    if target:
     if target["player"].team_id!=self.human.team_id or self.gc["friendly_fire_enabled"]:
-     self.resolve_hit(self.human,target["player"])
+     registered=self.resolve_hit(self.human,target["player"])
+  if not registered: self.human.shots_missed+=1
   self.status.setText("LASER FIRED")
 
  def resolve_hit(self,shooter,target):
-  if not target.apply_hit(self.elapsed,1,float(self.gc["protection_seconds"])): return
+  if not target.apply_hit(self.elapsed,1,float(self.gc["protection_seconds"])): return False
   award_hit(shooter,target,self.teams,int(self.gc["enemy_hit_points"]),int(self.gc["friendly_fire_penalty"]))
   if target.eliminated:
    for bot in self.bots:
     if bot["player"] is target: bot["node"].hide()
+  return True
 
  def _move(self,dt):
-  if not self.human.can_shoot(self.elapsed): return
+  if self.human.eliminated: return
   speed=float(self.pc["move_speed"])*(1.4 if self.keys["shift"] else 1)
   move=Vec3(0,0,0)
   if self.keys["w"]: move.y+=1
@@ -219,7 +233,9 @@ class LaserTagApp(ShowBase):
    data["node"].setY(data["origin"].y+math.cos(t*.7)*3)
 
  def update_game(self,task):
-  dt=min(globalClock.getDt(),.05); self.elapsed+=dt
+  dt=min(globalClock.getDt(),.05)
+  if self.paused: return task.cont
+  self.elapsed+=dt
   self.match.update(dt); self._look(); self._move(dt); self._bots_update(dt)
   left=max(0,int(self.match.duration_seconds-self.match.elapsed_seconds)) if self.match.duration_seconds else 0
   self.score.setText(f"BLUE {self.teams[0].score}     RED {self.teams[1].score}\nHEALTH {self.human.health}/{self.human.max_health}")
