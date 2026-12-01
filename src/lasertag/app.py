@@ -162,12 +162,32 @@ class LaserTagApp(ShowBase):
    bot=Player(f"bot-{i}",f"Bot {i+1}",team,hp,hp); self.match.add_player(bot)
    x=random.uniform(-23,23); y=random.uniform(-8,23)
    color=(1,.16,.2,1) if team else (.15,.48,1,1)
-   visual=self._cube(f"bot-visual-{i}",(x,y,1),(0.85,.85,2),color)
+   visual,parts=self._build_bot_character(bot.player_id,(x,y,0),color)
    cnode=CollisionNode(bot.player_id); cnode.setIntoCollideMask(BitMask32.bit(1))
    cnode.setFromCollideMask(BitMask32.allOff()); cnode.addSolid(CollisionSphere(0,0,1,.8))
    visual.attachNewNode(cnode)
    self.bots.append({"player":bot,"brain":BotBrain(self.gc["bot_difficulty"]),
-                     "node":visual,"origin":Vec3(x,y,0),"fire":random.uniform(.5,2.0)})
+                     "node":visual,"parts":parts,"origin":Vec3(x,y,0),"fire":random.uniform(.5,2.0)})
+
+ def _build_bot_character(self,name,pos,color):
+  """Build a simple articulated low-poly team character from visible 3D parts."""
+  root=self.render.attachNewNode(name)
+  root.setPos(*pos)
+  def part(label,at,scale,tint):
+   model=self.loader.loadModel("models/misc/rgbCube")
+   model.reparentTo(root); model.setName(label); model.setPos(*at); model.setScale(*scale); model.setColor(*tint)
+   return model
+  armor=(.12,.16,.23,1); dark=(.035,.05,.08,1)
+  torso=part("armor-torso",(0,0,1.05),(.58,.34,.72),color)
+  chest=part("chest-plate",(0,.19,1.12),(.38,.07,.35),(.72,.82,.92,1))
+  head=part("helmet",(0,0,1.62),(.38,.34,.38),armor)
+  visor=part("team-visor",(0,.18,1.65),(.29,.045,.12),color)
+  left_arm=part("left-arm",(-.39,.02,1.12),(.19,.25,.58),armor)
+  right_arm=part("right-arm",(.39,.12,1.12),(.19,.25,.58),armor)
+  left_leg=part("left-leg",(-.18,0,.43),(.22,.3,.62),dark)
+  right_leg=part("right-leg",(.18,0,.43),(.22,.3,.62),dark)
+  blaster=part("team-blaster",(.42,.34,1.02),(.13,.48,.13),color)
+  return root,{"left_leg":left_leg,"right_leg":right_leg,"left_arm":left_arm,"right_arm":right_arm}
 
  def _hud(self):
   self.top=OnscreenText(text="CONTROLS: W/A/S/D Move  |  SHIFT Sprint  |  Mouse Look  |  LEFT CLICK Shoot  |  ESC Release/Capture Mouse  |  Q Quit",
@@ -361,8 +381,16 @@ class LaserTagApp(ShowBase):
    limit=float(self.ac["size"])/2-1.2
    nx=max(-limit,min(limit,pos.x+dx_move))
    ny=max(-limit,min(limit,pos.y+dy_move))
-   if not self._blocked(nx,pos.y): data["node"].setX(nx)
-   if not self._blocked(data["node"].getX(),ny): data["node"].setY(ny)
+   moved=False
+   if not self._blocked(nx,pos.y): data["node"].setX(nx); moved=moved or abs(dx_move)>1e-5
+   if not self._blocked(data["node"].getX(),ny): data["node"].setY(ny); moved=moved or abs(dy_move)>1e-5
+   # Face the target and swing arms/legs while moving.
+   data["node"].lookAt(target_node)
+   swing=math.sin(self.elapsed*10.0)*.48 if moved else 0.0
+   data["parts"]["left_leg"].setP(swing)
+   data["parts"]["right_leg"].setP(-swing)
+   data["parts"]["left_arm"].setP(-swing*.65)
+   data["parts"]["right_arm"].setP(swing*.65)
 
  def update_game(self,task):
   # Poll keyboard state every frame so held keys cannot get stuck or missed.
