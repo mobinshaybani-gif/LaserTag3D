@@ -83,6 +83,10 @@ class LaserTagApp(ShowBase):
    self._cube(label+"-right",(x+4.8,y,1.1),(.4,6,2.2),color)
 
   self.solid_boxes=[(0,0,2.5,2.5),(-7,0,3.5,.65),(7,0,3.5,.65)]
+  # Perimeter walls, base walls and corner pillars also block laser beams.
+  self.solid_boxes.extend([(0,half,size/2,.5),(0,-half,size/2,.5),(half,0,.5,size/2),(-half,0,.5,size/2)])
+  self.solid_boxes.extend([(-20,-24,5,.225),(-24.8,-21,.2,3),(-15.2,-21,.2,3),(20,24,5,.225),(15.2,21,.2,3),(24.8,21,.2,3)])
+  self.solid_boxes.extend([(x,y,.6,.6) for x,y in [(-25,-25),(25,-25),(-25,25),(25,25)]])
   # Central multi-part bunker with two firing lanes.
   bunker=(.18,.25,.34,1)
   self._cube("center-bunker-core",(0,0,1.6),(5,5,3.2),bunker)
@@ -165,6 +169,7 @@ class LaserTagApp(ShowBase):
   self.score=OnscreenText(text="",pos=(-1.28,.82),scale=.05,fg=(1,1,1,1),align=0,mayChange=True)
   self.leaderboard=OnscreenText(text="",pos=(1.28,.82),scale=.038,fg=(.85,.95,1,1),align=2,mayChange=True)
   self.status=OnscreenText(text="READY",pos=(0,-.92),scale=.05,fg=(1,.82,.3,1),mayChange=True)
+  self.results_overlay=None
   self.crosshair=OnscreenText(text="+",pos=(0,0),scale=.055,fg=(.35,1,1,1),shadow=(0,0,0,.8),mayChange=True)
   self.help=OnscreenText(text="P: PAUSE  |  WASD: MOVE  |  SHIFT: SPRINT  |  MOUSE: LOOK  |  LEFT CLICK: FIRE  |  ESC: MOUSE",pos=(0,-.98),scale=.027,fg=(.65,.78,.9,1),mayChange=True)
 
@@ -362,4 +367,9 @@ class LaserTagApp(ShowBase):
   if self.human.eliminated: self.status.setText("ELIMINATED - waiting for match end")
   if self.match.finished:
    winner=self.match.winner(); self.status.setText(f"MATCH OVER - {winner.name if winner else 'DRAW'}")
+   if self.results_overlay is None:
+    ranked=sorted(self.match.players.values(),key=lambda player:(player.score,player.shots_hit,-player.deaths),reverse=True)
+    lines=['MATCH RESULTS',f'BLUE TEAM: {self.teams[0].score}     RED TEAM: {self.teams[1].score}',f'WINNER: {winner.name if winner else "DRAW"}','','PLAYER SCORES']
+    lines.extend(f'{i+1}. {player.name}: {player.score:+d}' for i,player in enumerate(ranked[:10]))
+    self.results_overlay=OnscreenText(text='\n'.join(lines),pos=(0,.48),scale=.052,fg=(.9,.97,1,1),align=0,mayChange=False,bg=(.015,.025,.06,.92),shadow=(0,0,0,1),wordwrap=25)
   return task.cont
