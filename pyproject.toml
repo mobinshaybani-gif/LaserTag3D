@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lasertag3d"
+version = "0.1.0"
+description = "A Python 3D laser tag game prototype"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["panda3d==1.10.15"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

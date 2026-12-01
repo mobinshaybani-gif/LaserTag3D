@@ -1,0 +1,179 @@
+"""Playable Panda3D offline prototype: first-person arena and laser tag."""
+import math
+import random
+
+from direct.showbase.ShowBase import ShowBase
+from direct.showbase.ShowBaseGlobal import globalClock
+from direct.gui.OnscreenText import OnscreenText
+from panda3d.core import (
+ AmbientLight,DirectionalLight,Vec3,Vec4,WindowProperties,
+ CollisionTraverser,CollisionNode,CollisionRay,CollisionHandlerQueue,
+ CollisionSphere,BitMask32
+)
+from lasertag.ai.bot import BotBrain
+from lasertag.game.match import Match
+from lasertag.game.player import Player
+from lasertag.game.scoring import award_hit
+from lasertag.game.team import Team
+
+
+class LaserTagApp(ShowBase):
+ def __init__(self,settings):
+  super().__init__()
+  self.settings=settings
+  self.gc=settings["game"]; self.pc=settings["player"]; self.ac=settings["arena"]
+  self.disableMouse()
+  self.setBackgroundColor(0.025,0.035,0.07,1)
+  self._lighting(); self._arena(); self._player(); self._match()
+  self._hud(); self._input(); self._raycast()
+  self.elapsed=0.0; self.last_shot=-10.0; self.mouse_captured=True
+  self.capture_mouse()
+  self.taskMgr.add(self.update_game,"game-update")
+
+ def _lighting(self):
+  ambient=AmbientLight("ambient"); ambient.setColor(Vec4(.42,.46,.58,1))
+  self.render.setLight(self.render.attachNewNode(ambient))
+  sun=DirectionalLight("sun"); sun.setColor(Vec4(.9,.92,1,1))
+  sun_np=self.render.attachNewNode(sun); sun_np.setHpr(-35,-55,0); self.render.setLight(sun_np)
+
+ def _cube(self,name,pos,scale,color):
+  node=self.loader.loadModel("models/misc/rgbCube")
+  node.reparentTo(self.render); node.setName(name); node.setPos(*pos); node.setScale(*scale); node.setColor(*color)
+  return node
+
+ def _arena(self):
+  size=float(self.ac["size"]); height=float(self.ac["wall_height"])
+  self._cube("floor",(0,0,-.5),(size,size,1),(.09,.12,.18,1))
+  wall=(.15,.22,.33,1)
+  self._cube("wall-n",(0,size/2,height/2),(size,1,height),wall)
+  self._cube("wall-s",(0,-size/2,height/2),(size,1,height),wall)
+  self._cube("wall-e",(size/2,0,height/2),(1,size,height),wall)
+  self._cube("wall-w",(-size/2,0,height/2),(1,size,height),wall)
+  for x,y in [(-12,-8),(-12,8),(12,-8),(12,8),(0,0),(0,17),(0,-17)]:
+   self._cube("cover",(x,y,1.5),(3.5,3.5,3),(.19,.28,.4,1))
+
+ def _player(self):
+  self.player_node=self.render.attachNewNode("human")
+  self.player_node.setPos(0,-22,0)
+  self.camera.reparentTo(self.player_node); self.camera.setPos(0,0,1.65)
+  self.pitch=0.0; self.keys={k:False for k in ("w","a","s","d","shift")}
+
+ def _match(self):
+  self.teams={0:Team(0,"BLUE"),1:Team(1,"RED")}
+  self.match=Match(int(self.gc["match_duration_seconds"]),teams=self.teams)
+  hp=int(self.gc["health"])
+  self.human=Player("human","You",0,hp,hp); self.match.add_player(self.human)
+  self.bots=[]
+  count=min(int(self.gc["bots"]),int(self.gc["max_players"])-1)
+  for i in range(count):
+   team=1 if i%2==0 else 0
+   bot=Player(f"bot-{i}",f"Bot {i+1}",team,hp,hp); self.match.add_player(bot)
+   x=random.uniform(-23,23); y=random.uniform(-8,23)
+   color=(1,.16,.2,1) if team else (.15,.48,1,1)
+   visual=self._cube(f"bot-visual-{i}",(x,y,1),(0.85,.85,2),color)
+   cnode=CollisionNode(bot.player_id); cnode.setIntoCollideMask(BitMask32.bit(1))
+   cnode.setFromCollideMask(BitMask32.allOff()); cnode.addSolid(CollisionSphere(0,0,1,.8))
+   visual.attachNewNode(cnode)
+   self.bots.append({"player":bot,"brain":BotBrain(self.gc["bot_difficulty"]),
+                     "node":visual,"origin":Vec3(x,y,0),"fire":random.uniform(.5,2.0)})
+
+ def _hud(self):
+  self.top=OnscreenText(text="LASERTAG 3D  |  WASD move  |  Mouse look  |  LMB fire  |  ESC mouse  |  Q quit",
+   pos=(0,.94),scale=.036,fg=(.78,.9,1,1),shadow=(0,0,0,.8),mayChange=True)
+  self.score=OnscreenText(text="",pos=(-1.28,.82),scale=.05,fg=(1,1,1,1),align=0,mayChange=True)
+  self.status=OnscreenText(text="READY",pos=(0,-.92),scale=.05,fg=(1,.82,.3,1),mayChange=True)
+
+ def _input(self):
+  for key in ("w","a","s","d","shift"):
+   self.accept(key,self._key,[key,True]); self.accept(key+"-up",self._key,[key,False])
+  self.accept("mouse1",self.shoot); self.accept("escape",self.toggle_mouse); self.accept("q",self.userExit)
+
+ def _raycast(self):
+  self.traverser=CollisionTraverser("laser-traverser"); self.queue=CollisionHandlerQueue()
+  node=CollisionNode("laser-ray"); node.setFromCollideMask(BitMask32.bit(1)); node.setIntoCollideMask(BitMask32.allOff())
+  self.ray=CollisionRay(); node.addSolid(self.ray); self.ray_np=self.camera.attachNewNode(node)
+  self.traverser.addCollider(self.ray_np,self.queue)
+
+ def _key(self,key,value): self.keys[key]=value
+
+ def capture_mouse(self):
+  props=WindowProperties(); props.setCursorHidden(True); props.setMouseMode(WindowProperties.M_relative)
+  self.win.requestProperties(props); self.mouse_captured=True
+
+ def release_mouse(self):
+  props=WindowProperties(); props.setCursorHidden(False); props.setMouseMode(WindowProperties.M_absolute)
+  self.win.requestProperties(props); self.mouse_captured=False
+
+ def toggle_mouse(self):
+  self.release_mouse() if self.mouse_captured else self.capture_mouse()
+
+ def _look(self):
+  if not self.mouse_captured or not self.mouseWatcherNode.hasMouse(): return
+  pointer=self.win.getPointer(0); cx=self.win.getXSize()//2; cy=self.win.getYSize()//2
+  dx=pointer.getX()-cx; dy=pointer.getY()-cy
+  if dx or dy:
+   sensitivity=float(self.pc["mouse_sensitivity"])
+   self.player_node.setH(self.player_node.getH()-dx*sensitivity)
+   self.pitch=max(-85,min(85,self.pitch+dy*sensitivity)); self.camera.setP(self.pitch)
+   self.win.movePointer(0,cx,cy)
+
+ def shoot(self):
+  now=self.elapsed
+  if not self.human.can_shoot(now) or now-self.last_shot<float(self.pc["fire_cooldown_seconds"]): return
+  self.last_shot=now
+  self.ray.setFromLens(self.camNode,0,0)
+  self.traverser.traverse(self.render)
+  if self.queue.getNumEntries():
+   self.queue.sortEntries()
+   target_id=self.queue.getEntry(0).getIntoNode().getName()
+   target=next((b for b in self.bots if b["player"].player_id==target_id),None)
+   if target:
+    if target["player"].team_id!=self.human.team_id or self.gc["friendly_fire_enabled"]:
+     self.resolve_hit(self.human,target["player"])
+  self.status.setText("LASER FIRED")
+
+ def resolve_hit(self,shooter,target):
+  if not target.apply_hit(self.elapsed,1,float(self.gc["protection_seconds"])): return
+  award_hit(shooter,target,self.teams,int(self.gc["enemy_hit_points"]),int(self.gc["friendly_fire_penalty"]))
+  if target.eliminated:
+   for bot in self.bots:
+    if bot["player"] is target: bot["node"].hide()
+
+ def _move(self,dt):
+  if not self.human.can_shoot(self.elapsed): return
+  speed=float(self.pc["move_speed"])*(1.4 if self.keys["shift"] else 1)
+  move=Vec3(0,0,0)
+  if self.keys["w"]: move.y+=1
+  if self.keys["s"]: move.y-=1
+  if self.keys["d"]: move.x+=1
+  if self.keys["a"]: move.x-=1
+  if move.lengthSquared():
+   move.normalize(); self.player_node.setPos(self.player_node,move*speed*dt)
+  limit=float(self.ac["size"])/2-2; p=self.player_node.getPos()
+  self.player_node.setX(max(-limit,min(limit,p.x))); self.player_node.setY(max(-limit,min(limit,p.y)))
+
+ def _bots_update(self,dt):
+  for data in self.bots:
+   bot=data["player"]
+   if bot.eliminated: continue
+   data["fire"]-=dt
+   if bot.team_id==1 and data["fire"]<=0:
+    data["fire"]=data["brain"].tuning["reaction"]+random.uniform(.2,.8)
+    distance=(self.player_node.getPos()-data["node"].getPos()).length()
+    if distance<32 and random.random()<data["brain"].tuning["accuracy"]*.45:
+     self.resolve_hit(bot,self.human)
+   t=self.elapsed*.45+int(bot.player_id.split("-")[-1])*1.7
+   data["node"].setX(data["origin"].x+math.sin(t)*4)
+   data["node"].setY(data["origin"].y+math.cos(t*.7)*3)
+
+ def update_game(self,task):
+  dt=min(globalClock.getDt(),.05); self.elapsed+=dt
+  self.match.update(dt); self._look(); self._move(dt); self._bots_update(dt)
+  left=max(0,int(self.match.duration_seconds-self.match.elapsed_seconds)) if self.match.duration_seconds else 0
+  self.score.setText(f"BLUE {self.teams[0].score}     RED {self.teams[1].score}\nHEALTH {self.human.health}/{self.human.max_health}")
+  if self.match.duration_seconds: self.status.setText(f"TIME {left//60:02d}:{left%60:02d}")
+  if self.human.is_protected(self.elapsed): self.status.setText("PROTECTED")
+  if self.human.eliminated: self.status.setText("ELIMINATED - waiting for match end")
+  if self.match.finished:
+   winner=self.match.winner(); self.status.setText(f"MATCH OVER - {winner.name if winner else 'DRAW'}")
+  return task.cont
