@@ -237,6 +237,10 @@ class LaserTagApp(ShowBase):
 
  def resolve_hit(self,shooter,target):
   if not target.apply_hit(self.elapsed,1,float(self.gc["protection_seconds"])): return False
+  # Give the local player immediate visual feedback while hit protection is active.
+  if target is self.human:
+   self.weapon.setColorScale(1.0,.12,.12,1.0)
+   self.weapon_red_until=self.elapsed+float(self.gc["protection_seconds"])
   award_hit(shooter,target,self.teams,int(self.gc["enemy_hit_points"]),int(self.gc["friendly_fire_penalty"]))
   if target.eliminated:
    for bot in self.bots:
@@ -340,6 +344,9 @@ class LaserTagApp(ShowBase):
   if self.paused: return task.cont
   self.elapsed+=dt
   if self.elapsed>=self.muzzle_flash_until: self.muzzle_flash.hide()
+  if getattr(self,"weapon_red_until",0.0) and self.elapsed>=self.weapon_red_until:
+   self.weapon.setColorScale(1,1,1,1)
+   self.weapon_red_until=0.0
   self.match.update(dt); self._look(); self._move(dt); self._bots_update(dt)
   left=max(0,int(self.match.duration_seconds-self.match.elapsed_seconds)) if self.match.duration_seconds else 0
   self.score.setText(f"BLUE {self.teams[0].score}     RED {self.teams[1].score}\nHEALTH {self.human.health}/{self.human.max_health}\nSHOTS {self.human.shots_fired}  HITS {self.human.shots_hit}  ACC {self.human.accuracy:.0f}%")
