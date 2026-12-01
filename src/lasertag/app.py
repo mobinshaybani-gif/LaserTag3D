@@ -232,7 +232,10 @@ class LaserTagApp(ShowBase):
     target=next((b for b in self.bots if b["player"].player_id==target_id),None)
     if target and (target["player"].team_id!=self.human.team_id or self.gc["friendly_fire_enabled"]):
      registered=self.resolve_hit(self.human,target["player"])
-  if not registered: self.human.shots_missed+=1
+  if not registered:
+   self.human.shots_missed+=1
+   # Every unregistered shot (miss, blocked shot, or invalid friendly shot) costs 6 points.
+   self.teams[self.human.team_id].add_score(-6)
   self.status.setText("LASER FIRED")
 
  def resolve_hit(self,shooter,target):
