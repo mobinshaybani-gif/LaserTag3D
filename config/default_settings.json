@@ -5,8 +5,8 @@
     "match_duration_seconds": 1200,
     "health": 50,
     "protection_seconds": 3.0,
-    "enemy_hit_points": 25,
-    "friendly_fire_penalty": -15,
+    "enemy_hit_points": 10,
+    "friendly_fire_penalty": -6,
     "friendly_fire_enabled": true,
     "bots": 7,
     "bot_difficulty": "medium"
