@@ -196,10 +196,16 @@ class LaserTagApp(ShowBase):
   self.traverser.traverse(self.render)
   if self.queue.getNumEntries():
    self.queue.sortEntries()
-   target_id=self.queue.getEntry(0).getIntoNode().getName()
-   target=next((b for b in self.bots if b["player"].player_id==target_id),None)
-   if target:
-    if target["player"].team_id!=self.human.team_id or self.gc["friendly_fire_enabled"]:
+   entry=self.queue.getEntry(0)
+   hit_point=entry.getSurfacePoint(self.render)
+   origin=self.camera.getPos(self.render)
+   direction=self.camera.getQuat(self.render).xform(Vec3(0,1,0))
+   target_distance=(hit_point-origin).length()
+   blocker_distance=self._ray_obstacle_distance(origin,direction,target_distance)
+   if blocker_distance is None or blocker_distance>=target_distance:
+    target_id=entry.getIntoNode().getName()
+    target=next((b for b in self.bots if b["player"].player_id==target_id),None)
+    if target and (target["player"].team_id!=self.human.team_id or self.gc["friendly_fire_enabled"]):
      registered=self.resolve_hit(self.human,target["player"])
   if not registered: self.human.shots_missed+=1
   self.status.setText("LASER FIRED")
@@ -242,16 +248,53 @@ class LaserTagApp(ShowBase):
   return any(abs(x-cx)<hx+radius and abs(y-cy)<hy+radius
              for cx,cy,hx,hy in self.solid_boxes)
 
+ def _ray_obstacle_distance(self,origin,direction,max_distance):
+  """Return distance to the first arena cover hit by a ray, or None."""
+  nearest=None
+  for cx,cy,hx,hy in self.solid_boxes:
+   t_min=0.0; t_max=max_distance
+   valid=True
+   for start,delta,low,high in ((origin.x,direction.x,cx-hx,cx+hx),
+                                (origin.y,direction.y,cy-hy,cy+hy)):
+    if abs(delta)<1e-8:
+     if start<low or start>high: valid=False; break
+    else:
+     t1=(low-start)/delta; t2=(high-start)/delta
+     t_min=max(t_min,min(t1,t2)); t_max=min(t_max,max(t1,t2))
+     if t_min>t_max: valid=False; break
+   if valid and 0<=t_min<=max_distance:
+    z=origin.z+direction.z*t_min
+    if 0.0<=z<=3.3 and (nearest is None or t_min<nearest):
+     nearest=t_min
+  return nearest
+
+ def _has_line_of_sight(self,start,end):
+  delta=end-start
+  distance=delta.length()
+  if distance<1e-5: return True
+  direction=delta/distance
+  blocker=self._ray_obstacle_distance(start,direction,distance)
+  return blocker is None or blocker>=distance-.35
+
  def _bots_update(self,dt):
-  target_pos=self.player_node.getPos()
+  # Every bot selects the nearest living opponent; teammates never attack the player.
+  living=[(self.human,self.player_node)]
+  living.extend((b["player"],b["node"]) for b in self.bots if not b["player"].eliminated)
   for data in self.bots:
    bot=data["player"]
    if bot.eliminated: continue
    pos=data["node"].getPos()
+   opponents=[(p,node) for p,node in living if p.team_id!=bot.team_id and not p.eliminated]
+   if not opponents: continue
+   target,target_node=min(opponents,key=lambda item:(item[1].getPos()-pos).lengthSquared())
+   target_pos=target_node.getPos()
+   aim_start=pos+Vec3(0,0,1.0)
+   aim_end=target_pos+Vec3(0,0,1.0)
+   distance=(aim_end-aim_start).length()
+   visible=self._has_line_of_sight(aim_start,aim_end)
+   if data["brain"].should_fire(dt,visible and distance<32):
+    self.resolve_hit(bot,target)
    dx=target_pos.x-pos.x; dy=target_pos.y-pos.y
-   distance=math.hypot(dx,dy)
-   if bot.team_id==1 and data["brain"].should_fire(dt,distance<32):
-    self.resolve_hit(bot,self.human)
    phase=self.elapsed*.9+int(bot.player_id.split("-")[-1])*1.7
    vx,vy=data["brain"].movement_vector(dx,dy,phase)
    if distance>11:
