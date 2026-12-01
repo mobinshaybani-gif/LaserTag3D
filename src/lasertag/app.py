@@ -184,6 +184,36 @@ class LaserTagApp(ShowBase):
 
   self.taskMgr.doMethodLater(.13,cleanup,"laser-effect-cleanup")
 
+ def _spawn_impact_sparks(self,position,color,count=9):
+  """Create a short burst of team-colored particles at an impact point."""
+  particles=[]
+  for _ in range(count):
+   spark=self.loader.loadModel("models/misc/rgbCube")
+   spark.reparentTo(self.render)
+   spark.setPos(position)
+   spark.setScale(random.uniform(.025,.055))
+   spark.setColor(*color)
+   spark.setLightOff(1)
+   velocity=Vec3(random.uniform(-1.9,1.9),random.uniform(-1.9,1.9),random.uniform(.25,2.4))
+   particles.append([spark,velocity])
+
+  state={"age":0.0}
+  def animate(task):
+   dt=min(globalClock.getDt(),.05)
+   state["age"]+=dt
+   for spark,velocity in particles:
+    if not spark.isEmpty():
+     velocity.z-=5.5*dt
+     spark.setPos(spark.getPos()+velocity*dt)
+     spark.setScale(max(.005,.045*(1.0-state["age"]/.28)))
+   if state["age"]>=.28:
+    for spark,_ in particles:
+     spark.removeNode()
+    return task.done
+   return task.cont
+
+  self.taskMgr.add(animate,f"laser-sparks-{id(particles)}")
+
  def _match(self):
   self.teams={0:Team(0,"BLUE"),1:Team(1,"RED")}
   self.match=Match(int(self.gc["match_duration_seconds"]),teams=self.teams)
@@ -201,7 +231,8 @@ class LaserTagApp(ShowBase):
    cnode.setFromCollideMask(BitMask32.allOff()); cnode.addSolid(CollisionSphere(0,0,1,.8))
    visual.attachNewNode(cnode)
    self.bots.append({"player":bot,"brain":BotBrain(self.gc["bot_difficulty"]),
-                     "node":visual,"parts":parts,"origin":Vec3(x,y,0),"fire":random.uniform(.5,2.0)})
+                     "node":visual,"parts":parts,"origin":Vec3(x,y,0),"fire":random.uniform(.5,2.0),
+                     "flash_until":0.0})
 
  def _build_bot_character(self,name,pos,color):
   """Build a simple articulated low-poly team character from visible 3D parts."""
@@ -309,10 +340,10 @@ class LaserTagApp(ShowBase):
     target_data=candidate
     beam_end=hit_point
     break
-  self._spawn_laser_effect(
-   origin,beam_end,
-   (.12,.48,1,1) if self.human.team_id==0 else (1,.12,.2,1)
-  )
+  laser_color=(.12,.48,1,1) if self.human.team_id==0 else (1,.12,.2,1)
+  self._spawn_laser_effect(origin,beam_end,laser_color)
+  if target_data is not None or blocker is not None:
+   self._spawn_impact_sparks(beam_end,laser_color)
   if target_data is not None:
    target=target_data["player"]
    if target.team_id==self.human.team_id and not self.gc["friendly_fire_enabled"]:
@@ -342,6 +373,11 @@ class LaserTagApp(ShowBase):
    self.weapon.setColorScale(0,0,0,1)
    self.weapon_red_until=self.elapsed+float(self.gc["protection_seconds"])
   award_hit(shooter,target,self.teams,int(self.gc["enemy_hit_points"]),int(self.gc["friendly_fire_penalty"]))
+  for bot_data in self.bots:
+   if bot_data["player"] is target:
+    bot_data["node"].setColorScale(2.2,2.2,2.2,1)
+    bot_data["flash_until"]=self.elapsed+.16
+    break
   if target.eliminated:
    if shooter.team_id!=target.team_id: shooter.kills+=1
    for bot in self.bots:
@@ -425,6 +461,7 @@ class LaserTagApp(ShowBase):
    if data["brain"].should_fire(dt,visible and distance<32):
     laser_color=(.12,.48,1,1) if bot.team_id==0 else (1,.12,.2,1)
     self._spawn_laser_effect(aim_start,aim_end,laser_color)
+    self._spawn_impact_sparks(aim_end,laser_color,7)
     self.resolve_hit(bot,target)
    dx=target_pos.x-pos.x; dy=target_pos.y-pos.y
    phase=self.elapsed*.9+int(bot.player_id.split("-")[-1])*1.7
@@ -461,6 +498,10 @@ class LaserTagApp(ShowBase):
   if self.paused: return task.cont
   self.elapsed+=dt
   if self.elapsed>=self.muzzle_flash_until: self.muzzle_flash.hide()
+  for bot_data in self.bots:
+   if bot_data["flash_until"] and self.elapsed>=bot_data["flash_until"]:
+    bot_data["node"].clearColorScale()
+    bot_data["flash_until"]=0.0
   if getattr(self,"weapon_red_until",0.0) and self.elapsed>=self.weapon_red_until:
    self.weapon.setColorScale(*self.weapon_team_color)
    self.weapon_red_until=0.0
