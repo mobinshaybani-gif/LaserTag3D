@@ -245,7 +245,7 @@ class LaserTagApp(ShowBase):
    if bot.team_id==1 and data["brain"].should_fire(dt,distance<32):
     self.resolve_hit(bot,self.human)
    phase=self.elapsed*.9+int(bot.player_id.split("-")[-1])*1.7
-   vx,vy=data["brain"].movement_vector(-dx,-dy,phase)
+   vx,vy=data["brain"].movement_vector(dx,dy,phase)
    if distance>11:
     step=data["brain"].tuning["speed"]*4.0*dt
     data["node"].setX(max(-26,min(26,pos.x+vx*step)))
