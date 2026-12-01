@@ -8,7 +8,7 @@ from direct.gui.OnscreenText import OnscreenText
 from panda3d.core import (
  AmbientLight,DirectionalLight,PointLight,Vec3,Vec4,WindowProperties,
  CollisionTraverser,CollisionNode,CollisionRay,CollisionHandlerQueue,
- CollisionSphere,BitMask32,KeyboardButton
+ CollisionSphere,BitMask32,KeyboardButton,LineSegs
 )
 from lasertag.ai.bot import BotBrain
 from lasertag.game.match import Match
@@ -150,6 +150,40 @@ class LaserTagApp(ShowBase):
   self.weapon.setColorScale(*self.weapon_team_color)
   self.weapon_red_until=0.0
 
+
+ def _spawn_laser_effect(self,start,end,color):
+  """Draw a short-lived team-colored laser beam and illuminated impact."""
+  segments=LineSegs("laser-beam")
+  segments.setThickness(4.5)
+  segments.setColor(*color)
+  segments.moveTo(start)
+  segments.drawTo(end)
+  beam=self.render.attachNewNode(segments.create())
+  beam.setLightOff(1)
+
+  impact=self.loader.loadModel("models/misc/rgbCube")
+  impact.reparentTo(self.render)
+  impact.setPos(end)
+  impact.setScale(.13,.13,.13)
+  impact.setColor(*color)
+  impact.setLightOff(1)
+
+  lamp=PointLight("laser-impact-light")
+  lamp.setColor(Vec4(*color))
+  lamp.setAttenuation(Vec3(1,.12,.025))
+  light_np=self.render.attachNewNode(lamp)
+  light_np.setPos(end)
+  self.render.setLight(light_np)
+
+  def cleanup(task):
+   self.render.clearLight(light_np)
+   light_np.removeNode()
+   beam.removeNode()
+   impact.removeNode()
+   return task.done
+
+  self.taskMgr.doMethodLater(.13,cleanup,"laser-effect-cleanup")
+
  def _match(self):
   self.teams={0:Team(0,"BLUE"),1:Team(1,"RED")}
   self.match=Match(int(self.gc["match_duration_seconds"]),teams=self.teams)
@@ -251,12 +285,16 @@ class LaserTagApp(ShowBase):
   self.human.shots_fired+=1
   scored=False
   self.ray.setFromLens(self.camNode,0,0)
+  origin=self.camera.getPos(self.render)
+  direction=self.camera.getQuat(self.render).xform(Vec3(0,1,0))
+  beam_end=origin+direction*45
+  blocker=self._ray_obstacle_distance(origin,direction,45)
+  if blocker is not None:
+   beam_end=origin+direction*blocker
   self.traverser.traverse(self.render)
   target_data=None
   if self.queue.getNumEntries():
    self.queue.sortEntries()
-   origin=self.camera.getPos(self.render)
-   direction=self.camera.getQuat(self.render).xform(Vec3(0,1,0))
    for index in range(self.queue.getNumEntries()):
     entry=self.queue.getEntry(index)
     target_id=entry.getIntoNode().getName()
@@ -269,7 +307,12 @@ class LaserTagApp(ShowBase):
     if blocker_distance is not None and blocker_distance<target_distance-.05:
      continue
     target_data=candidate
+    beam_end=hit_point
     break
+  self._spawn_laser_effect(
+   origin,beam_end,
+   (.12,.48,1,1) if self.human.team_id==0 else (1,.12,.2,1)
+  )
   if target_data is not None:
    target=target_data["player"]
    if target.team_id==self.human.team_id and not self.gc["friendly_fire_enabled"]:
@@ -380,6 +423,8 @@ class LaserTagApp(ShowBase):
    distance=(aim_end-aim_start).length()
    visible=self._has_line_of_sight(aim_start,aim_end)
    if data["brain"].should_fire(dt,visible and distance<32):
+    laser_color=(.12,.48,1,1) if bot.team_id==0 else (1,.12,.2,1)
+    self._spawn_laser_effect(aim_start,aim_end,laser_color)
     self.resolve_hit(bot,target)
    dx=target_pos.x-pos.x; dy=target_pos.y-pos.y
    phase=self.elapsed*.9+int(bot.player_id.split("-")[-1])*1.7
