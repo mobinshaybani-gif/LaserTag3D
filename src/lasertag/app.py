@@ -24,7 +24,7 @@ class LaserTagApp(ShowBase):
   self.gc=settings["game"]; self.pc=settings["player"]; self.ac=settings["arena"]
   self.disableMouse()
   self.setBackgroundColor(0.025,0.035,0.07,1)
-  self._lighting(); self._arena(); self._player(); self._match()
+  self._lighting(); self._arena(); self._match(); self._player()
   self._hud(); self._input(); self._raycast()
   self.elapsed=0.0; self.last_shot=-10.0; self.mouse_captured=True; self.paused=False
   self.capture_mouse()
