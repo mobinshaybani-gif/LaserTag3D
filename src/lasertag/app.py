@@ -212,7 +212,8 @@ class LaserTagApp(ShowBase):
   return True
 
  def _move(self,dt):
-  if self.human.eliminated: return
+  # Hit protection must never freeze movement; only elimination does.
+  if not self.human.can_move(): return
   speed=float(self.pc["move_speed"])*(1.4 if self.keys["shift"] else 1)
   move=Vec3(0,0,0)
   if self.keys["w"]: move.y+=1
