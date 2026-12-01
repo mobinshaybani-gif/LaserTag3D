@@ -114,8 +114,31 @@ class LaserTagApp(ShowBase):
   # Spawn in a clear lane, away from the southern starting cover.
   self.player_node.setPos(0,-26,0)
   self.camera.reparentTo(self.player_node); self.camera.setPos(0,0,1.65)
+  self._build_first_person_weapon()
   self.pitch=0.0; self.keys={k:False for k in ("w","a","s","d","shift")}
   self.player_radius=.45
+
+ def _build_first_person_weapon(self):
+  """Build a lightweight sci-fi blaster attached to the first-person camera."""
+  self.weapon=self.camera.attachNewNode("first-person-laser-blaster")
+  def part(name,pos,scale,color):
+   model=self.loader.loadModel("models/misc/rgbCube")
+   model.reparentTo(self.weapon); model.setName(name)
+   model.setPos(*pos); model.setScale(*scale); model.setColor(*color)
+   return model
+  dark=(.045,.075,.12,1); metal=(.16,.24,.34,1)
+  cyan=(.08,.72,1,1); glow=(.12,.95,1,1)
+  # Lower-right silhouette keeps the center of the screen clear for aiming.
+  part("blaster-grip",(.43,.58,-.52),(.105,.22,.24),dark)
+  part("blaster-body",(.39,.82,-.36),(.17,.48,.15),metal)
+  part("blaster-barrel",(.39,1.22,-.32),(.075,.32,.075),dark)
+  part("blaster-top-rail",(.39,.88,-.19),(.075,.4,.035),cyan)
+  part("blaster-side-panel",(.565,.82,-.36),(.025,.25,.085),cyan)
+  part("blaster-muzzle",(.39,1.43,-.32),(.095,.045,.095),glow)
+  part("blaster-sight",(.39,.58,-.18),(.045,.08,.04),glow)
+  self.muzzle_flash=part("blaster-muzzle-flash",(.39,1.52,-.32),(.14,.08,.14),(.2,.9,1,.85))
+  self.muzzle_flash.hide()
+  self.muzzle_flash_until=0.0
 
  def _match(self):
   self.teams={0:Team(0,"BLUE"),1:Team(1,"RED")}
@@ -141,6 +164,7 @@ class LaserTagApp(ShowBase):
    pos=(0,.94),scale=.032,fg=(.78,.9,1,1),shadow=(0,0,0,.8),mayChange=True)
   self.score=OnscreenText(text="",pos=(-1.28,.82),scale=.05,fg=(1,1,1,1),align=0,mayChange=True)
   self.status=OnscreenText(text="READY",pos=(0,-.92),scale=.05,fg=(1,.82,.3,1),mayChange=True)
+  self.crosshair=OnscreenText(text="+",pos=(0,0),scale=.055,fg=(.35,1,1,1),shadow=(0,0,0,.8),mayChange=True)
   self.help=OnscreenText(text="P: PAUSE  |  WASD: MOVE  |  SHIFT: SPRINT  |  MOUSE: LOOK  |  LEFT CLICK: FIRE  |  ESC: MOUSE",pos=(0,-.98),scale=.027,fg=(.65,.78,.9,1),mayChange=True)
 
  def _input(self):
@@ -190,6 +214,7 @@ class LaserTagApp(ShowBase):
   now=self.elapsed
   if not self.human.can_shoot(now) or now-self.last_shot<float(self.pc["fire_cooldown_seconds"]): return
   self.last_shot=now
+  self.muzzle_flash.show(); self.muzzle_flash_until=now+.07
   self.human.shots_fired+=1
   registered=False
   self.ray.setFromLens(self.camNode,0,0)
@@ -314,6 +339,7 @@ class LaserTagApp(ShowBase):
   dt=min(globalClock.getDt(),.05)
   if self.paused: return task.cont
   self.elapsed+=dt
+  if self.elapsed>=self.muzzle_flash_until: self.muzzle_flash.hide()
   self.match.update(dt); self._look(); self._move(dt); self._bots_update(dt)
   left=max(0,int(self.match.duration_seconds-self.match.elapsed_seconds)) if self.match.duration_seconds else 0
   self.score.setText(f"BLUE {self.teams[0].score}     RED {self.teams[1].score}\nHEALTH {self.human.health}/{self.human.max_health}\nSHOTS {self.human.shots_fired}  HITS {self.human.shots_hit}  ACC {self.human.accuracy:.0f}%")
