@@ -8,7 +8,7 @@ from direct.gui.OnscreenText import OnscreenText
 from panda3d.core import (
  AmbientLight,DirectionalLight,PointLight,Vec3,Vec4,WindowProperties,
  CollisionTraverser,CollisionNode,CollisionRay,CollisionHandlerQueue,
- CollisionSphere,BitMask32
+ CollisionSphere,BitMask32,KeyboardButton
 )
 from lasertag.ai.bot import BotBrain
 from lasertag.game.match import Match
@@ -111,10 +111,10 @@ class LaserTagApp(ShowBase):
 
  def _player(self):
   self.player_node=self.render.attachNewNode("human")
-  self.player_node.setPos(0,-22,0)
+  # Spawn in a clear lane, away from the southern starting cover.\n  self.player_node.setPos(0,-26,0)
   self.camera.reparentTo(self.player_node); self.camera.setPos(0,0,1.65)
   self.pitch=0.0; self.keys={k:False for k in ("w","a","s","d","shift")}
-  self.player_radius=.55
+  self.player_radius=.45
 
  def _match(self):
   self.teams={0:Team(0,"BLUE"),1:Team(1,"RED")}
@@ -256,6 +256,11 @@ class LaserTagApp(ShowBase):
     data["node"].setY(max(-26,min(26,pos.y-vy*2.0*dt)))
 
  def update_game(self,task):
+  # Poll keyboard state every frame so held keys cannot get stuck or missed.
+  if self.mouseWatcherNode.hasMouse():
+   for key in ("w","a","s","d"):
+    self.keys[key]=self.mouseWatcherNode.isButtonDown(KeyboardButton.asciiKey(ord(key)))
+   self.keys["shift"]=self.mouseWatcherNode.isButtonDown(KeyboardButton.shift())
   dt=min(globalClock.getDt(),.05)
   if self.paused: return task.cont
   self.elapsed+=dt
