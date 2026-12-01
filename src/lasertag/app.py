@@ -130,8 +130,8 @@ class LaserTagApp(ShowBase):
                      "node":visual,"origin":Vec3(x,y,0),"fire":random.uniform(.5,2.0)})
 
  def _hud(self):
-  self.top=OnscreenText(text="LASERTAG 3D  |  WASD move  |  Mouse look  |  LMB fire  |  ESC mouse  |  Q quit",
-   pos=(0,.94),scale=.036,fg=(.78,.9,1,1),shadow=(0,0,0,.8),mayChange=True)
+  self.top=OnscreenText(text="CONTROLS: W/A/S/D Move  |  SHIFT Sprint  |  Mouse Look  |  LEFT CLICK Shoot  |  ESC Release/Capture Mouse  |  Q Quit",
+   pos=(0,.94),scale=.032,fg=(.78,.9,1,1),shadow=(0,0,0,.8),mayChange=True)
   self.score=OnscreenText(text="",pos=(-1.28,.82),scale=.05,fg=(1,1,1,1),align=0,mayChange=True)
   self.status=OnscreenText(text="READY",pos=(0,-.92),scale=.05,fg=(1,.82,.3,1),mayChange=True)
 
@@ -166,7 +166,7 @@ class LaserTagApp(ShowBase):
   if dx or dy:
    sensitivity=float(self.pc["mouse_sensitivity"])
    self.player_node.setH(self.player_node.getH()-dx*sensitivity)
-   self.pitch=max(-85,min(85,self.pitch+dy*sensitivity)); self.camera.setP(self.pitch)
+   self.pitch=max(-85,min(85,self.pitch-dy*sensitivity)); self.camera.setP(self.pitch)
    self.win.movePointer(0,cx,cy)
 
  def shoot(self):
