@@ -235,18 +235,24 @@ class LaserTagApp(ShowBase):
              for cx,cy,hx,hy in self.solid_boxes)
 
  def _bots_update(self,dt):
+  target_pos=self.player_node.getPos()
   for data in self.bots:
    bot=data["player"]
    if bot.eliminated: continue
-   data["fire"]-=dt
-   if bot.team_id==1 and data["fire"]<=0:
-    data["fire"]=data["brain"].tuning["reaction"]+random.uniform(.2,.8)
-    distance=(self.player_node.getPos()-data["node"].getPos()).length()
-    if distance<32 and random.random()<data["brain"].tuning["accuracy"]*.45:
-     self.resolve_hit(bot,self.human)
-   t=self.elapsed*.45+int(bot.player_id.split("-")[-1])*1.7
-   data["node"].setX(data["origin"].x+math.sin(t)*4)
-   data["node"].setY(data["origin"].y+math.cos(t*.7)*3)
+   pos=data["node"].getPos()
+   dx=target_pos.x-pos.x; dy=target_pos.y-pos.y
+   distance=math.hypot(dx,dy)
+   if bot.team_id==1 and data["brain"].should_fire(dt,distance<32):
+    self.resolve_hit(bot,self.human)
+   phase=self.elapsed*.9+int(bot.player_id.split("-")[-1])*1.7
+   vx,vy=data["brain"].movement_vector(-dx,-dy,phase)
+   if distance>11:
+    step=data["brain"].tuning["speed"]*4.0*dt
+    data["node"].setX(max(-26,min(26,pos.x+vx*step)))
+    data["node"].setY(max(-26,min(26,pos.y+vy*step)))
+   elif distance<7:
+    data["node"].setX(max(-26,min(26,pos.x-vx*2.0*dt)))
+    data["node"].setY(max(-26,min(26,pos.y-vy*2.0*dt)))
 
  def update_game(self,task):
   dt=min(globalClock.getDt(),.05)
