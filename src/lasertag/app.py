@@ -46,6 +46,19 @@ class LaserTagApp(ShowBase):
   half=size/2
   # Main floor and perimeter walls.
   self._cube("floor",(0,0,-.5),(size,size,1),(.055,.075,.12,1))
+  # High-contrast floor lanes and luminous architectural details.
+  tile=(.075,.105,.16,1); trim=(.04,.28,.39,1)
+  for i in range(-5,6):
+   self._cube(f"floor-grid-x-{i}",(i*5,0,.015),(.035,size-2,.025),trim)
+   self._cube(f"floor-grid-y-{i}",(0,i*5,.016),(size-2,.035,.025),trim)
+  for y in (-27,-18,-9,9,18,27):
+   self._cube(f"floor-panel-{y}",(0,y,.025),(size-4,.08,.035),(.12,.2,.29,1))
+  # Overhead trusses and suspended light bars give the arena a finished indoor feel.
+  for x in (-18,-9,0,9,18):
+   self._cube(f"ceiling-truss-{x}",(x,0,height+2),(.22,size-2,.28),(.12,.18,.27,1))
+   self._cube(f"ceiling-light-{x}",(x,0,height+.9),(.16,size-5,.12),(.08,.72,1,1))
+  for y in (-18,0,18):
+   self._cube(f"ceiling-crossbeam-{y}",(0,y,height+2),(size-2,.22,.28),(.12,.18,.27,1))
   wall=(.11,.16,.25,1)
   self._cube("wall-n",(0,half,height/2),(size,1,height),wall)
   self._cube("wall-s",(0,-half,height/2),(size,1,height),wall)
