@@ -35,6 +35,10 @@ class Player:
             self.deaths += 1
         return True
 
+    def can_move(self) -> bool:
+        """Protection blocks shooting and incoming hits, never movement."""
+        return not self.eliminated
+
     def can_shoot(self, now: float) -> bool:
         return not self.eliminated and not self.is_protected(now)
 
